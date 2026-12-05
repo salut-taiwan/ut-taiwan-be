@@ -1,6 +1,7 @@
 const { SALUT_FEES, SALUT_MEMBERSHIP, PAYMENT_BANK, SKS_PAYMENT, SKS_PAYMENT_BANK, CHAT_WIDGET } = require('../config/constants');
 const { presentFees } = require('../presenters/feesPresenter');
 const { listBanks } = require('../config/banks');
+const { checkRegistrationStorage, registrationStorageUnavailable } = require('../services/registrationStorage');
 
 function getFees(req, res) {
   const raw = {
@@ -66,7 +67,13 @@ function getChatWidget(req, res) {
   });
 }
 
-function getRegistration(req, res) {
+async function getRegistration(req, res) {
+  res.set('Cache-Control', 'no-store');
+  try {
+    await checkRegistrationStorage();
+  } catch (error) {
+    return registrationStorageUnavailable(res, 'config', error);
+  }
   res.json({
     profile_fields_version: 1,
     required_fields: ['phone_taiwan', 'almamater_size'],

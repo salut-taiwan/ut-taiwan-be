@@ -12,7 +12,7 @@ const fields = require('../../utils/registrationProfile');
 let current;
 afterEach(() => { current?.restore(); current = null; });
 
-function setup({ orphan = false, insertError = false } = {}) {
+function setup({ orphan = false, insertError, execute } = {}) {
   current?.restore();
   const user = studentUser();
   const profile = { id: user.id, name: 'Rina', email: 'rina@example.test',
@@ -22,7 +22,8 @@ function setup({ orphan = false, insertError = false } = {}) {
   current = stubBackend({
     user,
     query: { users: { findFirst: async () => orphan ? null : profile } },
-    insert: insertError ? () => { throw new Error('DB unavailable'); } : insertChain([profile]),
+    insert: insertError ? () => { throw insertError; } : insertChain([profile]),
+    execute,
     update: updateChain([profile]),
     auth: {
       signUp: async () => { signs++; return { data: { user: orphan ? null : user }, error: null }; },
@@ -109,11 +110,56 @@ test('legacy registration remains compatible while frontend and backend deploy s
   assert.equal(h.calls.values[0].almamater_size, null);
 });
 
-test('profile-insert failures still compensate by deleting only the newly created auth account', async () => {
-  const h = setup({ insertError: true });
+const dbError = (code, constraint_name) => new Error('Query and parameters include synthetic@example.test', {
+  cause: Object.assign(new Error('Postgres error details'), { code, constraint_name }),
+});
+
+test('the registration endpoints detect missing columns before sending a verification email', async t => {
+  const logger = t.mock.method(console, 'error', () => {});
+  const h = setup({ execute: async () => { throw dbError('42703'); } });
+  const config = await request(app).get('/api/config/registration');
+  const res = await register(body());
+  assert.equal(config.status, 503);
+  assert.equal(config.headers['cache-control'], 'no-store');
+  assert.equal(res.status, 503);
+  assert.equal(res.body.code, 'REGISTRATION_STORAGE_UNAVAILABLE');
+  assert.match(res.body.error, new RegExp(res.body.reference));
+  assert.equal(h.signs, 0);
+  assert.equal(h.calls.insert.length, 0);
+  assert.deepEqual(h.deleted, []);
+  assert.equal(logger.mock.calls.at(-1).arguments[1].postgresState, '42703');
+  assert.equal(logger.mock.calls.at(-1).arguments[1].reference, res.body.reference);
+  assert.doesNotMatch(JSON.stringify(logger.mock.calls.flatMap(call => call.arguments)), /synthetic@example/);
+});
+
+test('a definite profile rejection compensates by deleting only the newly created auth account', async t => {
+  t.mock.method(console, 'error', () => {});
+  const h = setup({ insertError: dbError('22001') });
   const res = await register(body());
   assert.equal(res.status, 500);
+  assert.equal(res.body.code, 'REGISTRATION_PROFILE_WRITE_FAILED');
   assert.deepEqual(h.deleted, [h.user.id]);
+});
+
+test('a lost write response leaves the auth account and any saved profile intact', async t => {
+  t.mock.method(console, 'error', () => {});
+  const h = setup({ insertError: dbError('08006') });
+  const res = await register(body());
+  assert.equal(res.status, 500);
+  assert.deepEqual(h.deleted, []);
+});
+
+test('duplicate email and auth ID both direct the student to login without deleting accounts', async () => {
+  for (const constraint of ['users_email_key', 'users_pkey']) {
+    for (const orphan of [false, true]) {
+      const h = setup({ orphan, insertError: dbError('23505', constraint) });
+      const res = await register(body());
+      assert.equal(res.status, 409);
+      assert.equal(res.body.code, 'ACCOUNT_ALREADY_REGISTERED');
+      assert.match(res.body.error, /login|verifikasi/i);
+      assert.deepEqual(h.deleted, []);
+    }
+  }
 });
 
 test('profile updates validate and store the new fields', async () => {
@@ -156,6 +202,7 @@ test('getMe returns both saved fields for the profile form', async () => {
 });
 
 test('the public registration configuration advertises the fields the backend persists', async () => {
+  setup();
   const res = await request(app).get('/api/config/registration');
   assert.equal(res.status, 200);
   assert.equal(res.body.profile_fields_version, 1);

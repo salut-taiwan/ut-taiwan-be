@@ -94,6 +94,17 @@ describe('POST /api/auth/register — validation', () => {
     });
   }
 
+  test('oversized NIM and postcode are rejected before creating the account', async () => {
+    const h = setup();
+    for (const [field, value] of [['nim', '1'.repeat(21)], ['postal_code', '1'.repeat(11)]]) {
+      const res = await post('/api/auth/register', { ...REGISTRATION, [field]: value });
+      assert.equal(res.status, 400);
+      assert.match(res.body.error, /maksimal/);
+    }
+    assert.equal(h.calls.execute.length, 0);
+    assert.equal(h.calls.insert.length, 0);
+  });
+
   test('the semester must be a whole number between 1 and 9', async () => {
     setup();
     for (const bad of [0, 10, '1', 1.5, undefined]) {
@@ -175,14 +186,27 @@ describe('POST /api/auth/register — account creation', () => {
     setup({ authUser: null, signInResult: { data: {}, error: { message: 'Invalid login credentials' } } });
     const res = await post('/api/auth/register', REGISTRATION);
     assert.equal(res.status, 409);
-    assert.equal(res.body.error, 'Email sudah terdaftar.');
+    assert.equal(res.body.code, 'ACCOUNT_ALREADY_REGISTERED');
+    assert.match(res.body.error, /Email sudah terdaftar/);
+  });
+
+  test('an obfuscated duplicate sign-up cannot create a profile under the fake ID', async () => {
+    const h = setup({
+      authUser: { id: '11111111-1111-1111-1111-111111111111', identities: [] },
+      existingProfile: { id: AUTH_ID },
+    });
+    const res = await post('/api/auth/register', REGISTRATION);
+    assert.equal(res.status, 409);
+    assert.match(res.body.error, /silakan login/i);
+    assert.equal(h.calls.insert.length, 0);
+    assert.deepEqual(h.deleted, []);
   });
 
   test('registering again with the right password points the user at login', async () => {
     setup({ authUser: null, existingProfile: { id: AUTH_ID } });
     const res = await post('/api/auth/register', REGISTRATION);
     assert.equal(res.status, 409);
-    assert.match(res.body.error, /silakan login/);
+    assert.match(res.body.error, /silakan login/i);
   });
 
   test('an auth account with no profile is repaired rather than blocked', async () => {
@@ -192,13 +216,15 @@ describe('POST /api/auth/register — account creation', () => {
     const res = await post('/api/auth/register', REGISTRATION);
     assert.equal(res.status, 201);
     assert.match(res.body.message, /dipulihkan/);
+    assert.equal(res.body.recovered, true);
     assert.equal(h.calls.values[0].id, AUTH_ID);
   });
 
-  test('a failed profile write deletes the auth account it just created', async () => {
+  test('a rejected profile write deletes the auth account it just created', async t => {
+    t.mock.method(console, 'error', () => {});
     // Otherwise the address is permanently unusable: sign-up says taken, login
     // finds no profile.
-    const h = setup({ insert: () => { throw new Error('unique violation'); } });
+    const h = setup({ insert: () => { throw Object.assign(new Error('value too long'), { code: '22001' }); } });
     const res = await post('/api/auth/register', REGISTRATION);
     assert.equal(res.status, 500);
     assert.match(res.body.error, /Gagal membuat profil/);

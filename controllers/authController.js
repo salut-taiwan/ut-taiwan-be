@@ -7,6 +7,9 @@ const { isSalutActive } = require('./../config/constants');
 const { presentUser } = require('../presenters/userPresenter');
 const { getBankName } = require('../config/banks');
 const { validateRegistrationProfile } = require('../utils/registrationProfile');
+const {
+  checkRegistrationStorage, postgresState, reportRegistrationStorageError, registrationStorageUnavailable,
+} = require('../services/registrationStorage');
 
 function buildProfileInsert(userId, body) {
   const {
@@ -34,6 +37,13 @@ function buildProfileInsert(userId, body) {
   };
 }
 
+function registrationConflict(res) {
+  return res.status(409).json({
+    error: 'Email sudah terdaftar. Silakan login atau periksa email verifikasi, termasuk folder spam.',
+    code: 'ACCOUNT_ALREADY_REGISTERED',
+  });
+}
+
 async function register(req, res) {
   const { email, password, name, nim, phone, birth_place, birth_date,
           program_id, current_semester,
@@ -52,6 +62,15 @@ async function register(req, res) {
   if (!Number.isInteger(current_semester) || current_semester < 1 || current_semester > 9) {
     return res.status(400).json({ error: 'Semester saat ini wajib diisi (1-9)' });
   }
+
+  if (typeof nim !== 'string' || !nim.trim() || nim.trim().length > 20) {
+    return res.status(400).json({ error: 'NIM wajib diisi, maksimal 20 karakter.' });
+  }
+  if (typeof postal_code !== 'string' || !postal_code.trim() || postal_code.trim().length > 10) {
+    return res.status(400).json({ error: 'Isi kode pos saja, tanpa alamat, maksimal 10 karakter.' });
+  }
+  req.body.nim = nim.trim();
+  req.body.postal_code = postal_code.trim();
 
   const registrationProfile = validateRegistrationProfile(req.body);
   if (registrationProfile.error) return res.status(400).json({ error: registrationProfile.error });
@@ -75,38 +94,64 @@ async function register(req, res) {
     if (!resolved) return res.status(400).json({ error: 'Nama bank IDR tidak dikenal' });
   }
 
+  try {
+    await checkRegistrationStorage();
+  } catch (storageError) {
+    return registrationStorageUnavailable(res, 'before_sign_up', storageError);
+  }
+
   const { data, error } = await supabase.auth.signUp({
     email,
     password,
     options: { emailRedirectTo: `${env.FRONTEND_URL}/login?verified=true` },
   });
+  if (error?.code === 'user_already_exists' || error?.code === 'email_exists') return registrationConflict(res);
   if (error) return res.status(400).json({ error: error.message });
 
-  // Supabase returns null user when email already exists (enumeration prevention)
-  if (!data.user) {
+  // Supabase can return an obfuscated user with no identities for an
+  // existing email. Only use a real user ID after checking the credentials.
+  if (!data.user || data.user.identities?.length === 0) {
     const { data: signInData, error: signInError } = await supabase.auth.signInWithPassword({ email, password });
-    if (signInError) {
-      return res.status(409).json({ error: 'Email sudah terdaftar.' });
+    if (signInError || !signInData?.user?.id) return registrationConflict(res);
+    try {
+      const existing = await db.query.users.findFirst({
+        columns: { id: true },
+        where: eq(users.id, signInData.user.id),
+      });
+      if (existing) return registrationConflict(res);
+      await db.insert(users).values(buildProfileInsert(signInData.user.id, req.body));
+    } catch (profileError) {
+      if (postgresState(profileError) === '23505') return registrationConflict(res);
+      return registrationStorageUnavailable(res, 'recover_profile', profileError);
     }
-    const existing = await db.query.users.findFirst({
-      columns: { id: true },
-      where: eq(users.id, signInData.user.id),
-    });
-    if (existing) {
-      return res.status(409).json({ error: 'Email sudah terdaftar, silakan login.' });
-    }
-    // Orphaned auth user — insert the missing public profile
-    await db.insert(users).values(buildProfileInsert(signInData.user.id, req.body));
-    await supabase.auth.signOut();
-    return res.status(201).json({ message: 'Akun berhasil dipulihkan. Silakan login.' });
+    await supabase.auth.signOut({ scope: 'local' });
+    return res.status(201).json({ message: 'Akun berhasil dipulihkan. Silakan login.', recovered: true });
   }
 
   try {
     await db.insert(users).values(buildProfileInsert(data.user.id, req.body));
   } catch (profileError) {
-    // Compensate: delete the auth user to avoid orphaned auth account
-    await supabaseAdmin.auth.admin.deleteUser(data.user.id);
-    return res.status(500).json({ error: 'Gagal membuat profil. Silakan coba lagi.' });
+    const state = postgresState(profileError);
+    // A duplicate can refer to an existing profile with the same auth ID.
+    // Deleting that auth ID would cascade to the existing student profile.
+    if (state === '23505') return registrationConflict(res);
+
+    const reference = reportRegistrationStorageError('insert_profile', profileError);
+    // A lost connection can hide a successful commit. Only compensate
+    // when Postgres unambiguously rejected the write.
+    if (state && /^(22|23|42)/.test(state)) {
+      try {
+        const { error: cleanupError } = await supabaseAdmin.auth.admin.deleteUser(data.user.id);
+        if (cleanupError) reportRegistrationStorageError('remove_new_auth_user', cleanupError, reference);
+      } catch (cleanupError) {
+        reportRegistrationStorageError('remove_new_auth_user', cleanupError, reference);
+      }
+    }
+    return res.status(500).json({
+      error: 'Gagal membuat profil. Hubungi admin SALUT Taiwan dengan kode laporan ' + reference + '.',
+      code: 'REGISTRATION_PROFILE_WRITE_FAILED',
+      reference,
+    });
   }
 
   res.status(201).json({ message: 'Registrasi berhasil. Cek email untuk verifikasi.', userId: data.user.id });
