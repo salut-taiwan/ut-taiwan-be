@@ -1,11 +1,15 @@
 'use strict';
 
-const { test } = require('node:test');
+const { test, beforeEach, afterEach } = require('node:test');
 const assert = require('node:assert/strict');
 const request = require('supertest');
 process.env.FRONTEND_URL = 'https://www.salut.example';
 process.env.FRONTEND_PREVIEW_URL = 'https://preview.salut.example';
-const { app, freshIp } = require('../helpers/testApp');
+const { app, freshIp, stubBackend } = require('../helpers/testApp');
+
+let harness;
+beforeEach(() => { harness = stubBackend(); });
+afterEach(() => harness.restore());
 
 const visit = origin => request(app).get('/api/config/registration')
   .set('X-Forwarded-For', freshIp()).set('Origin', origin);

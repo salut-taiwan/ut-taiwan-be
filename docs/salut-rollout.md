@@ -7,9 +7,21 @@ records a Taiwan mobile number and a free-text almamater size on student profile
 
 1. Identify the actual Railway service serving the frontend API and the matching
    Supabase project. Inspect the `public.users` schema before applying SQL.
-2. Apply only the additive migrations `032_salut_payment_note.sql` and
-   `033_registration_profile_fields.sql` to the verified database. They add
-   nullable columns and preserve existing students and payment records.
+2. Check the three columns in the verified production database:
+
+   ```sql
+   SELECT expected.column_name, actual.data_type, actual.character_maximum_length
+   FROM (VALUES ('salut_payment_note'), ('phone_taiwan'), ('almamater_size'))
+     AS expected(column_name)
+   LEFT JOIN information_schema.columns AS actual
+     ON actual.table_schema = 'public' AND actual.table_name = 'users'
+     AND actual.column_name = expected.column_name;
+   ```
+
+   A NULL data type means the column is absent. Apply only the relevant
+   additive migration to restore it. Use `032_salut_payment_note.sql` for the
+   payment note and `033_registration_profile_fields.sql` for the phone and
+   almamater fields. Both preserve existing student and payment records.
 3. Do not rerun migration 022. It historically resets membership records.
 4. Run this branch's unit/route tests and a staging registration/payment review.
 5. When testing the Vercel frontend branch, optionally set
@@ -38,6 +50,14 @@ the basis for the once-per-study status; admin revocation still works.
 The new registration form refuses to send data to an older backend that would
 silently ignore the two new fields. The backend still accepts the old form
 format while frontend and backend deployments are rolled out separately.
+
+If registration is unavailable, the API returns a support reference. Find the
+matching `[registration]` entry in Railway logs. SQLSTATE `42703` indicates a
+missing column. Check the schema on the database connected to the production
+service before applying a migration. Registration validates the mapped
+`public.users` columns before it creates a Supabase Auth user. If logs show
+`23505` on `users_email_key` or `users_pkey`, direct the student to sign in or
+verify their email. An overlong postcode is refused before account creation.
 
 ## Operational contacts
 
