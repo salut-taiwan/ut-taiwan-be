@@ -389,6 +389,20 @@ describe('checkout — items payload', () => {
     assert.equal(rpcParams(h), undefined);
   });
 
+  test('three catalogue books and a manual fourth go to the same order', async () => {
+    const h = setup({ items: ['A1001', 'B1002', 'C1003'].map(code => moduleLine({
+      modules: { id: code, tbo_code: code, name: 'Buku ' + code, is_available: true },
+      is_request: true, quantity: 1,
+    })) });
+    const res = await post({ ...ADDRESS, customItems: [{ moduleCode: 'D1004', moduleName: 'Buku D' }] });
+    assert.equal(res.status, 201);
+    assert.equal(h.calls.rpc.filter(c => c.fn === 'checkout_order').length, 1);
+    const items = rpcParams(h).p_order_items;
+    assert.deepEqual(items.map(row => row.module_code), ['A1001', 'B1002', 'C1003', 'D1004']);
+    assert.equal(items[3].module_name, 'Buku D');
+    assert.equal(items[3].module_id, null);
+  });
+
   test('custom items are appended after catalogue lines for billing', async () => {
     const h = setup();
     await post({ ...ADDRESS, customItems: [{ moduleCode: ' EKMA4111 ', moduleName: 'Pengantar' }] });
