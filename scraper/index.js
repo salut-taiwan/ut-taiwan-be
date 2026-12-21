@@ -11,6 +11,13 @@ async function scheduledRun(triggeredBy = 'cron') {
     return;
   }
 
+  // Avoid overlapping a manual run. Ignore records left by stopped workers.
+  const { data: active, error } = await supabaseAdmin.from('scraper_runs')
+    .select('id').eq('status', 'running')
+    .gte('started_at', new Date(Date.now() - 6 * 3600000).toISOString()).limit(1);
+  if (error) throw error;
+  if (active.length) return;
+
   const { data: run } = await supabaseAdmin
     .from('scraper_runs')
     .insert({ triggered_by: triggeredBy, status: 'running' })
@@ -31,8 +38,8 @@ async function scheduledRun(triggeredBy = 'cron') {
 // Full sync: daily at 02:00 WIB (UTC+7) = 19:00 UTC
 cron.schedule('0 19 * * *', () => {
   console.log('[Cron] Starting scheduled full sync');
-  scheduledRun('cron');
-});
+  scheduledRun('cron').catch(err => console.error('[Cron] Sync failed:', err.message));
+}, { timezone: 'UTC' });
 
 
 console.log('[Scraper] Cron scheduler started. Full sync at 02:00 WIB daily.');

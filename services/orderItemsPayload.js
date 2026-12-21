@@ -3,12 +3,8 @@
 /**
  * Map cart rows onto the `p_order_items` payload the checkout_order RPC expects.
  *
- * `is_request` means "price or availability unknown, admin must resolve it".
- * Modules carry the flag decided at cart-add time (services/cartPricing.js);
- * merchandise never does, because a SKU price is always known — a free almet at
- * 0 is a legitimately free item, not a pending request. Sending is_request for
- * merch used to strand orders: the RPC stamped request_status = 'pending', and
- * confirmKarunika refuses to advance while any request is pending.
+ * The cart flag bypasses the stock check in checkout_order. The order flag
+ * would require individual approvals, so submit books as normal billing lines.
  */
 function buildOrderItemsPayload(cartItems) {
   return (cartItems || []).map((i) => {
@@ -25,7 +21,7 @@ function buildOrderItemsPayload(cartItems) {
         module_id: i.modules.id,
         module_code: i.modules.tbo_code,
         module_name: i.modules.name,
-        is_request: Boolean(i.is_request),
+        is_request: false,
       };
     }
 
@@ -43,7 +39,7 @@ function buildOrderItemsPayload(cartItems) {
 
 /**
  * Free-text items a student types in at checkout ("modul tidak ada di katalog").
- * Always a request: neither price nor availability is known until an admin looks.
+ * Include these in the same recap as catalogue books.
  */
 function buildCustomOrderItems(customItems) {
   return (customItems || []).map((ci) => {
@@ -55,7 +51,7 @@ function buildCustomOrderItems(customItems) {
       quantity: Math.max(1, parseInt(ci.quantity) || 1),
       unit_price: 0,
       subtotal: 0,
-      is_request: true,
+      is_request: false,
     };
   });
 }

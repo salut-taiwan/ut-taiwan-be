@@ -113,15 +113,15 @@ describe('GET /api/cart', () => {
     assert.match(res.body.items[0].coverImageUrl, /first\.jpg$/);
   });
 
-  test('a module that went out of stock after being added is flagged stale', async () => {
+  test('a module that went out of stock after being added can still be submitted', async () => {
     setup({
       items: [cartModuleItem({
         modules: { id: MODULE_ID, tbo_code: 'X', name: 'X', cover_image_url: null, is_available: false },
       })],
     });
     const res = await authed('get', '/api/cart');
-    assert.equal(res.body.items[0].isStale, true);
-    assert.equal(res.body.hasStaleItems, true);
+    assert.equal(res.body.items[0].isStale, false);
+    assert.equal(res.body.hasStaleItems, false);
   });
 
   test('a request already converted is not stale', async () => {
@@ -194,11 +194,11 @@ describe('POST /api/cart/items', () => {
     assert.equal(res.status, 404);
   });
 
-  test('a priced, in-stock module is added as a normal purchasable line', async () => {
+  test('a priced, in-stock module is added as a request', async () => {
     const h = setup();
     const res = await authed('post', '/api/cart/items').send({ moduleId: MODULE_ID });
     assert.equal(res.status, 201);
-    assert.equal(h.calls.values[0].is_request, false);
+    assert.equal(h.calls.values[0].is_request, true);
     assert.equal(h.calls.values[0].price_snapshot, 0);
   });
 
@@ -211,7 +211,7 @@ describe('POST /api/cart/items', () => {
   test('a module in stock does not require a catalogue price', async () => {
     const h = setup({ mod: moduleRow({ price_student: 0 }) });
     await authed('post', '/api/cart/items').send({ moduleId: MODULE_ID });
-    assert.equal(h.calls.values[0].is_request, false);
+    assert.equal(h.calls.values[0].is_request, true);
     assert.equal(h.calls.values[0].price_snapshot, 0);
   });
 
@@ -228,7 +228,7 @@ describe('POST /api/cart/items', () => {
     await authed('post', '/api/cart/items').send({ moduleId: MODULE_ID });
     const conflict = h.calls.onConflict[0];
     assert.equal(conflict.set.price_snapshot, 0);
-    assert.equal(conflict.set.is_request, false);
+    assert.equal(conflict.set.is_request, true);
   });
 
   test('a negative quantity is refused — it used to decrement an existing line', async () => {

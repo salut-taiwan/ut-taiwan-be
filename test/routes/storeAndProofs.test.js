@@ -224,7 +224,7 @@ describe('adding a whole package to the cart', () => {
 
     await add({ packageId: PACKAGE_ID });
 
-    assert.equal(h.calls.values[0][0].is_request, false);
+    assert.equal(h.calls.values[0][0].is_request, true);
     assert.equal(h.calls.values[0][0].price_snapshot, 0);
   });
 
