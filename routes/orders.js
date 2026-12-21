@@ -8,6 +8,7 @@ const { asyncHandler } = require('../utils/asyncHandler');
 
 router.use(auth);
 
+router.post('/admin/:id/reject', adminOnly, asyncHandler(ctrl.rejectOrder));
 router.get('/admin/all', adminOnly, asyncHandler(ctrl.listAllOrders));
 router.patch('/admin/:orderId/status', adminOnly, asyncHandler(ctrl.updateOrderStatus));
 router.post('/admin/:orderId/confirm-karunika', adminOnly, asyncHandler(ctrl.confirmKarunika));

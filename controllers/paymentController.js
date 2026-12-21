@@ -9,6 +9,19 @@ const { extFromMime } = require('../utils/validateUpload');
 
 async function confirmPayment(req, res) {
   const { orderId } = req.params;
+  const order = await db.query.orders.findFirst({
+    columns: { id: true },
+    where: eq(orders.id, orderId),
+    with: {
+      order_items: { columns: { sku_id: true } },
+      payments: { columns: { proof_path: true, status: true } },
+    },
+  });
+  if (!order) return res.status(404).json({ error: 'Pesanan tidak ditemukan' });
+  if (order.order_items?.some(item => !item.sku_id) &&
+      !order.payments?.some(payment => payment.status === 'pending' && payment.proof_path)) {
+    return res.status(400).json({ error: 'Bukti pembayaran modul belum diterima.' });
+  }
   // RPC stays on Supabase client (stored procedure)
   const { error } = await supabaseAdmin.rpc('confirm_payment', { p_order_id: orderId });
   if (error) return res.status(400).json({ error: error.message });

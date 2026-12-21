@@ -170,6 +170,22 @@ describe('GET /api/orders/:id', () => {
   });
 });
 
+describe('POST /api/orders/admin/:id/reject', () => {
+  test('only an admin can reject an incoming order', async () => {
+    const h = setup();
+    const res = await authed('post', `/api/orders/admin/${ORDER_ID}/reject`);
+    assert.equal(res.status, 403);
+    assert.equal(h.calls.rpc.length, 0);
+  });
+
+  test('the cancellation RPC locks the order using its actual owner', async () => {
+    const h = setup({ user: adminUser(), order: orderRow({ user_id: 'student-1', status: 'pending' }) });
+    const res = await authed('post', `/api/orders/admin/${ORDER_ID}/reject`);
+    assert.equal(res.status, 200);
+    assert.deepEqual(h.calls.rpc[0], { fn: 'cancel_order', params: { p_order_id: ORDER_ID, p_user_id: 'student-1' } });
+  });
+});
+
 describe('POST /api/orders/:id/cancel', () => {
   test('a successful cancellation reports back', async () => {
     setup({ rpc: () => ({ data: true, error: null }) });
@@ -328,7 +344,14 @@ describe('POST /api/orders/admin/:orderId/confirm-karunika', () => {
     assert.match(res.body.error, /bukan dalam status pending/);
   });
 
-  test('the customer is told how to pay', async () => {
+  test('a module order opens proof upload after the bill has been sent privately', async () => {
+    setup({ user: adminUser(), existingItem: item() });
+    const res = await authed('post', `/api/orders/admin/${ORDER_ID}/confirm-karunika`);
+    assert.equal(res.body.status, 'awaiting_payment');
+    assert.match(res.body.message, /Billing telah disampaikan/);
+  });
+
+  test('merchandise customers receive payment instructions', async () => {
     const h = setup({ user: adminUser(), counts: [{ pending: 0 }] });
     await authed('post', `/api/orders/admin/${ORDER_ID}/confirm-karunika`);
     const payload = await h.email.next('sendPaymentRequest');

@@ -248,6 +248,13 @@ describe('POST /api/payments/:orderId/confirm', () => {
     assert.equal(res.status, 403);
   });
 
+  test('a module payment needs proof first', async () => {
+    const h = setup({ user: adminUser(), order: { id: ORDER_ID, order_items: [{ sku_id: null }], payments: [] } });
+    const res = await authed('post', `/api/payments/${ORDER_ID}/confirm`);
+    assert.equal(res.status, 400);
+    assert.equal(h.calls.rpc.length, 0);
+  });
+
   test('an admin confirms through the stored procedure', async () => {
     const h = setup({ user: adminUser(), rpc: () => ({ data: true, error: null }) });
     const res = await authed('post', `/api/payments/${ORDER_ID}/confirm`);

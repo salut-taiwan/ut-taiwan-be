@@ -67,7 +67,7 @@ describe('PATCH /api/orders/admin/:orderId/items/:itemId/request-status', () => 
     assert.equal(res.body.order.order_kind, 'module');
   });
 
-  test('approving a still-unpriced item without a price is rejected', async () => {
+  test('approving a module needs no price', async () => {
     setup({ existingItem: { id: ITEM_ID, quantity: 2, unit_price: 0, is_request: true } });
 
     const res = await request(app)
@@ -75,8 +75,8 @@ describe('PATCH /api/orders/admin/:orderId/items/:itemId/request-status', () => 
       .set('Authorization', 'Bearer test-token')
       .send({ status: 'approved' });
 
-    assert.equal(res.status, 400);
-    assert.equal(res.body.error, 'Masukkan harga untuk item ini sebelum menyetujui');
+    assert.equal(res.status, 200);
+    assert.equal(res.body.status, 'approved');
   });
 
   test('approving an already-priced item needs no price', async () => {
@@ -161,7 +161,7 @@ describe('POST /api/orders/admin/:orderId/confirm-karunika', () => {
   test('proceeds once nothing is pending — merch no longer blocks it', async () => {
     harness = stubBackend({
       user: ADMIN,
-      query: { orders: { findFirst: async () => adminOrderRow() }, users: { findFirst: async () => null } },
+      query: { order_items: { findFirst: async () => null }, orders: { findFirst: async () => adminOrderRow() }, users: { findFirst: async () => null } },
       select: selectChain([{ pending: 0 }]),
       update: updateChain([{ id: ORDER_ID }]),
     });

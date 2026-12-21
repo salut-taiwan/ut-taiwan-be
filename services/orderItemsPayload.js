@@ -12,7 +12,7 @@
  */
 function buildOrderItemsPayload(cartItems) {
   return (cartItems || []).map((i) => {
-    const unitPrice = Number(i.price_snapshot) || 0;
+    const unitPrice = i.modules ? 0 : Number(i.price_snapshot) || 0;
     const base = {
       quantity: i.quantity,
       unit_price: unitPrice,

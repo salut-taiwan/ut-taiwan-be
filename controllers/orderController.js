@@ -1,7 +1,7 @@
 const { supabaseAdmin } = require('../config/supabase');
 const { db } = require('../db');
 const { orders, order_items, payments, users, carts, cart_items } = require('../db/schema');
-const { eq, and, desc, count, sql } = require('drizzle-orm');
+const { eq, and, desc, count, sql, isNull } = require('drizzle-orm');
 const paymentService = require('../services/paymentService');
 const emailService = require('../services/emailService');
 const orderEmailService = require('../services/orderEmailService');
@@ -114,14 +114,15 @@ async function checkout(req, res) {
   const boxFee   = isSalut ? 0 : SALUT_FEES.BOX;
   const adminFee = isSalut ? 0 : SALUT_FEES.ADMIN;
 
-  const subtotal = cartItems.reduce((sum, i) => sum + Number(i.price_snapshot) * i.quantity, 0);
+  const hasModules = cartItems.some(i => i.modules) || (Array.isArray(customItems) && customItems.length > 0);
+  const subtotal = cartItems.reduce((sum, i) => sum + (i.modules ? 0 : Number(i.price_snapshot) * i.quantity), 0);
   const totalAmount = subtotal + ongkir + boxFee + adminFee;
   // The unique code exists so an incoming bank transfer can be matched to an
   // order. A free order — a SALUT member claiming the almet, with fees waived —
   // has nothing to transfer, and adding a code asked them to pay Rp 100-500 for
   // something free. The payment row itself stays: confirm_payment refuses to
   // advance an order without a pending one.
-  const uniqueCode = totalAmount > 0 ? Math.floor(Math.random() * 500) + 100 : 0;
+  const uniqueCode = !hasModules && totalAmount > 0 ? Math.floor(Math.random() * 500) + 100 : 0;
   const orderNumber = generateOrderNumber();
 
   // Validated before the gateway is called: a bad code used to be rejected only
@@ -136,7 +137,10 @@ async function checkout(req, res) {
   // Call gateway
   let gatewayResult;
   try {
-    gatewayResult = await paymentService.chargeGateway({
+    gatewayResult = hasModules ? {
+      gateway: 'manual', gatewayPaymentId: null, gatewayBillingNo: null,
+      gatewayResponse: null, expiresAt: null,
+    } : await paymentService.chargeGateway({
       orderNumber,
       amount: totalAmount,
       method: paymentMethod,
@@ -207,7 +211,7 @@ async function listOrders(req, res) {
       where: eq(orders.user_id, req.user.id),
       orderBy: desc(orders.created_at),
       with: {
-        order_items: { columns: { id: true } },
+        order_items: { columns: { id: true, sku_id: true } },
         payments: { columns: { status: true, amount: true } },
       },
     });
@@ -232,7 +236,7 @@ async function getOrder(req, res) {
       const p = order.payments[0];
       p.show_payment_instructions = p.status === 'pending' && order.status === 'awaiting_payment';
       p.show_payment_deadline     = !!(p.expires_at && p.status === 'pending' && order.status !== 'pending');
-      if (p.show_payment_instructions) {
+      if (p.show_payment_instructions && !order.order_items?.some(item => !item.sku_id)) {
         p.bank_name    = PAYMENT_BANK.bank;
         p.bank_account = PAYMENT_BANK.account;
         p.bank_holder  = PAYMENT_BANK.holder;
@@ -257,13 +261,24 @@ async function getOrder(req, res) {
   }
 }
 
-async function cancelOrder(req, res) {
+async function rejectOrder(req, res) {
   const { id } = req.params;
+  const order = await db.query.orders.findFirst({
+    columns: { user_id: true }, where: eq(orders.id, id),
+  });
+  if (!order) return res.status(404).json({ error: 'Pesanan tidak ditemukan' });
+  return cancelPendingOrder(id, order.user_id, res);
+}
 
-  // RPC stays on Supabase client (atomic with side effects)
+async function cancelOrder(req, res) {
+  return cancelPendingOrder(req.params.id, req.user.id, res);
+}
+
+async function cancelPendingOrder(id, ownerId, res) {
+  // The RPC locks the order and updates its pending payment atomically.
   const { error } = await supabaseAdmin.rpc('cancel_order', {
     p_order_id: id,
-    p_user_id: req.user.id,
+    p_user_id: ownerId,
   });
 
   if (error) {
@@ -288,6 +303,7 @@ const ADMIN_ORDER_SHAPE = {
     total_amount: true, created_at: true, shipping_name: true, shipping_phone: true,
   },
   with: {
+    users: { columns: { name: true } },
     payments: { columns: { status: true, amount: true, proof_path: true, invoice_path: true, proof_uploaded_at: true } },
     order_items: { columns: { id: true, module_code: true, module_name: true, quantity: true, unit_price: true, subtotal: true, is_request: true, request_status: true, sku_id: true, variant_label: true } },
   },
@@ -315,11 +331,15 @@ async function updateOrderStatus(req, res) {
   try {
     const order = await db.query.orders.findFirst({
       columns: { id: true, status: true },
+      with: { order_items: { columns: { sku_id: true } } },
       where: eq(orders.id, orderId),
     });
 
     if (!order) return res.status(404).json({ error: 'Pesanan tidak ditemukan' });
 
+    if (order.order_items?.some(item => !item.sku_id) && ['awaiting_payment', 'paid'].includes(status)) {
+      return res.status(400).json({ error: 'Gunakan konfirmasi billing atau verifikasi bukti pembayaran modul.' });
+    }
     const allowed = ORDER_STATUS_TRANSITIONS[order.status] || [];
     if (!allowed.includes(status)) {
       return res.status(400).json({ error: `Tidak dapat mengubah status dari "${order.status}" ke "${status}"` });
@@ -364,6 +384,10 @@ async function confirmKarunika(req, res) {
       });
     }
 
+    const moduleItem = await db.query.order_items.findFirst({
+      columns: { id: true },
+      where: and(eq(order_items.order_id, orderId), isNull(order_items.sku_id)),
+    });
     const newExpiresAt = new Date(Date.now() + PAYMENT_EXPIRY_MS);
 
     const [updated] = await db.update(orders)
@@ -375,6 +399,9 @@ async function confirmKarunika(req, res) {
       return res.status(400).json({ error: 'Pesanan tidak ditemukan atau bukan dalam status pending' });
     }
 
+    if (moduleItem) {
+      return res.json({ message: 'Billing telah disampaikan. Mahasiswa dapat mengunggah bukti pembayaran.', status: 'awaiting_payment' });
+    }
     // Reset payment expiry
     try {
       await db.update(payments)
@@ -438,7 +465,7 @@ async function updateRequestItemStatus(req, res) {
 
   try {
     const existingItem = await db.query.order_items.findFirst({
-      columns: { id: true, quantity: true, unit_price: true, is_request: true },
+      columns: { id: true, quantity: true, unit_price: true, is_request: true, sku_id: true },
       where: and(eq(order_items.id, itemId), eq(order_items.order_id, orderId)),
     });
 
@@ -448,7 +475,7 @@ async function updateRequestItemStatus(req, res) {
       return res.status(400).json({ error: 'Hanya item permintaan yang bisa disetujui' });
     }
 
-    if (status === 'approved' && existingItem.is_request && Number(existingItem.unit_price) === 0 && unit_price === undefined) {
+    if (status === 'approved' && existingItem.sku_id && existingItem.is_request && Number(existingItem.unit_price) === 0 && unit_price === undefined) {
       return res.status(400).json({ error: 'Masukkan harga untuk item ini sebelum menyetujui' });
     }
 
@@ -471,7 +498,7 @@ async function updateRequestItemStatus(req, res) {
     }
 
     const updatePayload = { request_status: status };
-    if (status === 'approved' && unit_price !== undefined) {
+    if (existingItem.sku_id && status === 'approved' && unit_price !== undefined) {
       updatePayload.unit_price = unit_price;
       updatePayload.subtotal   = unit_price * existingItem.quantity;
     }
@@ -483,7 +510,7 @@ async function updateRequestItemStatus(req, res) {
 
     if (!item) return res.status(404).json({ error: 'Item tidak ditemukan' });
 
-    const needsRecalc = status === 'rejected' || (status === 'approved' && unit_price !== undefined);
+    const needsRecalc = status === 'rejected' || updatePayload.unit_price !== undefined;
     if (needsRecalc) {
 
       // Atomic: recalculate subtotal and total_amount in a single UPDATE so
@@ -576,4 +603,4 @@ async function updateRequestItemStatus(req, res) {
   }
 }
 
-module.exports = { checkout, listOrders, getOrder, cancelOrder, listAllOrders, updateOrderStatus, confirmKarunika, confirmDelivery, updateRequestItemStatus };
+module.exports = { checkout, listOrders, getOrder, cancelOrder, rejectOrder, listAllOrders, updateOrderStatus, confirmKarunika, confirmDelivery, updateRequestItemStatus };

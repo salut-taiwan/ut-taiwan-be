@@ -230,7 +230,7 @@ describe('checkout — SALUT fee waiver', () => {
     assert.equal(p.p_box_fee, SALUT_FEES.BOX);
     assert.equal(p.p_admin_fee, SALUT_FEES.ADMIN);
     assert.equal(p.p_is_salut_order, false);
-    assert.equal(p.p_total_amount, 100000 + 300000 + 100000 + 25000);
+    assert.equal(p.p_total_amount, 300000 + 100000 + 25000);
   });
 
   test('an active member pays none of them', async () => {
@@ -243,7 +243,7 @@ describe('checkout — SALUT fee waiver', () => {
     assert.equal(p.p_box_fee, 0);
     assert.equal(p.p_admin_fee, 0);
     assert.equal(p.p_is_salut_order, true);
-    assert.equal(p.p_total_amount, 100000);
+    assert.equal(p.p_total_amount, 0);
   });
 
   test('a verified older contribution still waives eligible service fees', async () => {
@@ -273,16 +273,16 @@ describe('checkout — SALUT fee waiver', () => {
 });
 
 describe('checkout — amounts', () => {
-  test('the subtotal is price times quantity, summed across lines', async () => {
+  test('a mixed cart counts only merchandise prices', async () => {
     const h = setup({ items: [moduleLine(), merchLine()] });
     await post();
-    assert.equal(rpcParams(h).p_subtotal, 100000 + 350000);
+    assert.equal(rpcParams(h).p_subtotal, 350000);
   });
 
-  test('a numeric-string price snapshot is coerced, not concatenated', async () => {
+  test('a legacy module price snapshot is ignored', async () => {
     const h = setup({ items: [moduleLine({ price_snapshot: '50000.00' })] });
     await post();
-    assert.equal(rpcParams(h).p_subtotal, 100000);
+    assert.equal(rpcParams(h).p_subtotal, 0);
   });
 
   test('the payable amount is always the total plus the unique code', async () => {
@@ -293,20 +293,20 @@ describe('checkout — amounts', () => {
   });
 
   test('the unique code stays within the advertised 100–599 band', async () => {
-    const h = setup();
+    const h = setup({ items: [merchLine()] });
     await post();
     const code = rpcParams(h).p_unique_code;
     assert.ok(code >= 100 && code <= 599, `${code} out of band`);
   });
 
   test('the lowest possible draw is 100', async () => {
-    const h = setup({ random: 0 });
+    const h = setup({ items: [merchLine()], random: 0 });
     await post();
     assert.equal(rpcParams(h).p_unique_code, 100);
   });
 
   test('the highest possible draw is 599', async () => {
-    const h = setup({ random: 0.999999 });
+    const h = setup({ items: [merchLine()], random: 0.999999 });
     await post();
     assert.equal(rpcParams(h).p_unique_code, 599);
   });
@@ -334,8 +334,9 @@ describe('checkout — amounts', () => {
     assert.equal(p.p_payment_amount, 0);
   });
 
-  test('an order that costs anything still gets a code to match the transfer', async () => {
+  test('a paid merchandise order gets a code to match the transfer', async () => {
     const h = setup({
+      items: [merchLine()],
       user: { is_salut: true, salut_approved_at: new Date().toISOString(), current_semester: 1 },
     });
 
@@ -505,13 +506,14 @@ describe('checkout — outcome', () => {
     assert.equal(payload, ORDER_ID);
   });
 
-  test('the gateway details are recorded with the payment', async () => {
+  test('a module order waits for external billing', async () => {
     const h = setup();
     await post();
     const p = rpcParams(h);
     assert.equal(p.p_payment_gateway, 'manual');
     assert.equal(p.p_payment_method, 'transfer');
-    assert.ok(p.p_payment_expires_at);
+    assert.equal(p.p_payment_expires_at, null);
+    assert.equal(p.p_unique_code, 0);
   });
 });
 

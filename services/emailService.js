@@ -29,11 +29,11 @@ function emailDate(iso) {
 }
 
 function itemRows(items = []) {
-  return items.map(i => {
+  return items.filter(i => i.request_status !== 'rejected').map(i => {
     const label = i.module_code ? `${i.module_code} ${i.module_name}` : i.module_name;
     // An unresolved request has no price yet — "Gratis" would promise the item is free.
     const awaitingPrice = i.is_request && i.request_status !== 'approved' && !Number(i.subtotal);
-    const amount = awaitingPrice ? 'Harga menyusul' : formatPriceOrFree(i.subtotal);
+    const amount = !i.sku_id ? `× ${Number(i.quantity) || 1}` : awaitingPrice ? 'Harga menyusul' : formatPriceOrFree(i.subtotal);
     return `<tr>
       <td style="padding:6px 0;color:#374151;font-size:13px;">${label}</td>
       <td style="padding:6px 0;text-align:right;color:#374151;font-size:13px;">${amount}</td>
@@ -80,6 +80,10 @@ const templates = {
   },
 
   paymentConfirmed({ name, orderNumber, totalAmount, items }) {
+    if (items?.some(i => !i.sku_id)) return {
+      subject: `Pembayaran dikonfirmasi — ${orderNumber}`,
+      html: `<p>Pembayaran untuk pesanan ${orderNumber} sudah diverifikasi oleh admin SALUT.</p>`,
+    };
     return {
       subject: `Pembayaran dikonfirmasi — ${orderNumber}`,
       html: `
@@ -142,6 +146,10 @@ const templates = {
   },
 
   orderConfirmation({ name, orderNumber, totalAmount, items }) {
+    if (items?.some(i => !i.sku_id)) return {
+      subject: `Permintaan modul diterima — ${orderNumber}`,
+      html: `<p>Pesanan ${orderNumber} telah diterima. Admin SALUT akan mengirim billing resmi dari pusat melalui chat pribadi. Setelah membayar sesuai billing, unggah bukti di halaman pesanan.</p>`,
+    };
     return {
       subject: `Pesanan diterima — ${orderNumber}`,
       html: `
@@ -175,7 +183,7 @@ const templates = {
   <h2 style="color:#4f46e5;margin-bottom:4px;">UT Taiwan</h2>
   <hr style="border:none;border-top:1px solid #e5e7eb;margin:16px 0;">
   <p>Halo <strong>${name}</strong>,</p>
-  <p>Pesanan <strong>${orderNumber}</strong> telah dibatalkan sesuai permintaan Anda.</p>
+  <p>Pesanan <strong>${orderNumber}</strong> telah dibatalkan.</p>
   <div style="background:#fef2f2;border:1px solid #fca5a5;border-radius:8px;padding:16px;margin:16px 0;">
     <p style="margin:0;color:#991b1b;font-weight:600;">✕ Pesanan Dibatalkan</p>
   </div>
@@ -286,7 +294,7 @@ const templates = {
     <p style="margin:0 0 8px 0;color:#991b1b;font-weight:600;">Tidak dapat dipenuhi</p>
     <table style="width:100%;border-collapse:collapse;">${rejectedRows}</table>
   </div>` : ''}
-  ${approved.length > 0 ? `<p style="font-size:13px;color:#374151;">Instruksi pembayaran untuk item yang disetujui akan segera dikirimkan melalui email terpisah.</p>` : ''}
+  ${approved.length > 0 ? `<p style="font-size:13px;color:#374151;">Admin akan menyampaikan billing resmi untuk modul yang tersedia melalui chat pribadi.</p>` : ''}
   <p style="font-size:12px;color:#9ca3af;margin-top:16px;">Pantau status pesanan Anda di halaman Pesanan.</p>
 </div>`,
     };
