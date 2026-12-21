@@ -28,6 +28,11 @@ function emailDate(iso) {
   return formatDate(iso, { timeZone: 'Asia/Jakarta' });
 }
 
+function greeting(name) {
+  const safeName = String(name ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  return `<p>Halo <strong>${safeName}</strong>,</p>`;
+}
+
 function itemRows(items = []) {
   return items.filter(i => i.request_status !== 'rejected').map(i => {
     const label = i.module_code ? `${i.module_code} ${i.module_name}` : i.module_name;
@@ -82,7 +87,7 @@ const templates = {
   paymentConfirmed({ name, orderNumber, totalAmount, items }) {
     if (items?.some(i => !i.sku_id)) return {
       subject: `Pembayaran dikonfirmasi — ${orderNumber}`,
-      html: `<p>Pembayaran untuk pesanan ${orderNumber} sudah diverifikasi oleh admin SALUT.</p>`,
+      html: `${greeting(name)}<p>Pembayaran untuk pesanan ${orderNumber} sudah diverifikasi oleh admin SALUT.</p>`,
     };
     return {
       subject: `Pembayaran dikonfirmasi — ${orderNumber}`,
@@ -148,7 +153,7 @@ const templates = {
   orderConfirmation({ name, orderNumber, totalAmount, items }) {
     if (items?.some(i => !i.sku_id)) return {
       subject: `Permintaan modul diterima — ${orderNumber}`,
-      html: `<p>Pesanan ${orderNumber} telah diterima. Admin SALUT akan mengirim billing resmi dari pusat melalui chat pribadi. Setelah membayar sesuai billing, unggah bukti di halaman pesanan.</p>`,
+      html: `${greeting(name)}<p>Pesanan ${orderNumber} telah diterima. Admin SALUT akan mengirim billing resmi dari pusat melalui chat pribadi. Setelah membayar sesuai billing, unggah bukti di halaman pesanan.</p>`,
     };
     return {
       subject: `Pesanan diterima — ${orderNumber}`,

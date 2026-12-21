@@ -78,6 +78,7 @@ describe('async handler rejections become 500 responses', () => {
   test('a throwing payment confirmation answers 500', async () => {
     harness = stubBackend({
       user: adminUser(),
+      query: { orders: { findFirst: async () => ({ id: 'o-1', order_items: [{ sku_id: 'sku-1' }] }) } },
       rpc: () => { throw new Error('rpc unreachable'); },
     });
 
