@@ -371,7 +371,25 @@ describe('checkout — items payload', () => {
     assert.equal(item.is_request, false);
   });
 
-  test('custom items are appended after the cart lines and flagged as requests', async () => {
+  test('a manual book can be the entire order with central billing', async () => {
+    const h = setup({ items: [] });
+    const res = await post({ ...ADDRESS, customItems: [{ moduleCode: ' test1001 ', moduleName: ' Judul ' }] });
+    assert.equal(res.status, 201);
+    assert.equal(rpcParams(h).p_unique_code, 0);
+    assert.deepEqual(rpcParams(h).p_order_items, [{ module_id: null, module_code: 'TEST1001',
+      module_name: 'Judul', quantity: 1, unit_price: 0, subtotal: 0, is_request: false }]);
+  });
+
+  test('manual requests require a title and a unique code', async () => {
+    const h = setup({ items: [] });
+    const book = { moduleCode: 'ABC1', moduleName: 'Book' };
+    for (const customItems of [[null], [{ ...book, moduleName: ' ' }], [book, { ...book, moduleCode: 'abc1' }]]) {
+      assert.equal((await post({ ...ADDRESS, customItems })).status, 400);
+    }
+    assert.equal(rpcParams(h), undefined);
+  });
+
+  test('custom items are appended after catalogue lines for billing', async () => {
     const h = setup();
     await post({ ...ADDRESS, customItems: [{ moduleCode: ' EKMA4111 ', moduleName: 'Pengantar' }] });
     const items = rpcParams(h).p_order_items;

@@ -60,6 +60,25 @@ async function checkout(req, res) {
     if (!val) return res.status(400).json({ error: `${key} wajib diisi` });
   }
 
+  const extras = Array.isArray(customItems) ? customItems : [];
+  const requestedCodes = new Set();
+  for (const ci of extras) {
+    if (typeof ci?.moduleCode !== 'string' || !ci.moduleCode.trim()) {
+      return res.status(400).json({ error: 'Kode modul wajib diisi untuk setiap item tambahan' });
+    }
+    if (typeof ci.moduleName !== 'string' || !ci.moduleName.trim()) {
+      return res.status(400).json({ error: 'Nama modul wajib diisi' });
+    }
+    const code = ci.moduleCode.trim().toUpperCase();
+    if (code.length > 30 || ci.moduleName.trim().length > 255 || requestedCodes.has(code)) {
+      return res.status(400).json({ error: 'Periksa panjang kode, nama, atau kode modul yang berulang.' });
+    }
+    requestedCodes.add(code);
+    ci.moduleCode = code;
+    ci.moduleName = ci.moduleName.trim();
+    ci.quantity = 1;
+  }
+
   // Pre-check: read cart items for amount calculation
   const cart = await db.query.carts.findFirst({
     columns: { id: true },
@@ -80,8 +99,12 @@ async function checkout(req, res) {
     },
   });
 
-  if (!cartItems || cartItems.length === 0) {
+  if (!cartItems || (cartItems.length === 0 && !extras.length)) {
     return res.status(400).json({ error: 'Keranjang kosong' });
+  }
+
+  if (cartItems.some(i => i.modules && requestedCodes.has(i.modules.tbo_code?.trim().toUpperCase()))) {
+    return res.status(400).json({ error: 'Kode modul sudah ada di keranjang. Hapus permintaan yang sama.' });
   }
 
   // Re-validate eligibility for any claim-gated SKUs at checkout time.
@@ -116,15 +139,6 @@ async function checkout(req, res) {
   // advance an order without a pending one.
   const uniqueCode = !hasModules && totalAmount > 0 ? Math.floor(Math.random() * 500) + 100 : 0;
   const orderNumber = generateOrderNumber();
-
-  // Validated before the gateway is called: a bad code used to be rejected only
-  // after a payment had already been charged for.
-  const extras = Array.isArray(customItems) ? customItems : [];
-  for (const ci of extras) {
-    if (!ci.moduleCode || typeof ci.moduleCode !== 'string' || !ci.moduleCode.trim()) {
-      return res.status(400).json({ error: 'Kode modul wajib diisi untuk setiap item tambahan' });
-    }
-  }
 
   // Call gateway
   let gatewayResult;
