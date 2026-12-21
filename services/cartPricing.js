@@ -1,7 +1,7 @@
 'use strict';
 
-function deriveModuleCartEntry(mod) {
-  return { priceSnapshot: 0, isRequest: !mod?.is_available };
+function deriveModuleCartEntry() {
+  return { priceSnapshot: 0, isRequest: true };
 }
 
 module.exports = { deriveModuleCartEntry };

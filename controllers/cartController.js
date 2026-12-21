@@ -69,8 +69,8 @@ async function buildCartDTO(userId) {
           priceSnapshot: Number(item.price_snapshot),
           subtotal: Number(item.price_snapshot) * item.quantity,
           isAvailable: item.modules.is_available,
-          isRequest: item.is_request,
-          isStale: !item.modules.is_available && !item.is_request,
+          isRequest: true,
+          isStale: false,
           isPricePending: item.is_request && !Number(item.price_snapshot),
         };
       }

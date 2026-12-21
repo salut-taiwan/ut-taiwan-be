@@ -84,14 +84,6 @@ async function checkout(req, res) {
     return res.status(400).json({ error: 'Keranjang kosong' });
   }
 
-  const unavailable = cartItems.filter(i => !i.is_request && i.modules && !i.modules.is_available);
-  if (unavailable.length > 0) {
-    return res.status(400).json({
-      error: 'Beberapa modul tidak tersedia. Silakan ubah ke permintaan atau hapus dari keranjang.',
-      modules: unavailable.map(i => i.modules.tbo_code),
-    });
-  }
-
   // Re-validate eligibility for any claim-gated SKUs at checkout time.
   // A user could have been eligible at cart-add then had their semester bumped
   // or membership lapsed before pressing checkout.
@@ -161,6 +153,15 @@ async function checkout(req, res) {
 
   const orderItemsPayload = buildOrderItemsPayload(cartItems);
   const allOrderItems = [...orderItemsPayload, ...buildCustomOrderItems(extras)];
+
+  // Older carts may predate stock-independent requests. The RPC reads
+  // cart_items directly, independently of the order payload.
+  if (cartItems.some(i => i.modules && !i.is_request)) {
+    await db.update(cart_items).set({ is_request: true }).where(and(
+      eq(cart_items.cart_id, cart.id), sql`${cart_items.module_id} IS NOT NULL`,
+      eq(cart_items.is_request, false),
+    ));
+  }
 
   // RPC stays on Supabase client (atomic transaction with multiple table writes)
   const { data: rpcData, error: rpcError } = await supabaseAdmin.rpc('checkout_order', {
@@ -368,12 +369,13 @@ async function confirmKarunika(req, res) {
   const { orderId } = req.params;
 
   try {
-    // Block if any request items are still pending
+    // Only merchandise can still require manual resolution.
     const [{ pending }] = await db
       .select({ pending: count() })
       .from(order_items)
       .where(and(
         eq(order_items.order_id, orderId),
+        sql`${order_items.sku_id} IS NOT NULL`,
         eq(order_items.is_request, true),
         eq(order_items.request_status, 'pending'),
       ));
@@ -400,6 +402,11 @@ async function confirmKarunika(req, res) {
     }
 
     if (moduleItem) {
+      // Close outstanding legacy module requests together when billing is sent.
+      await db.update(order_items).set({ request_status: 'approved' }).where(and(
+        eq(order_items.order_id, orderId), isNull(order_items.sku_id),
+        eq(order_items.request_status, 'pending'),
+      ));
       return res.json({ message: 'Billing telah disampaikan. Mahasiswa dapat mengunggah bukti pembayaran.', status: 'awaiting_payment' });
     }
     // Reset payment expiry

@@ -181,26 +181,14 @@ describe('checkout — cart preconditions', () => {
     assert.equal(res.body.error, 'Keranjang kosong');
   });
 
-  test('an out-of-stock module blocks checkout and names the code', async () => {
-    setup({
-      items: [moduleLine({
-        modules: { id: 'm-1', tbo_code: 'MKDU4109', name: 'Bahasa Inggris', is_available: false },
-      })],
-    });
-    const res = await post();
-    assert.equal(res.status, 400);
-    assert.deepEqual(res.body.modules, ['MKDU4109']);
-  });
-
-  test('every out-of-stock code is reported, not just the first', async () => {
-    setup({
-      items: [
-        moduleLine({ modules: { id: 'm-1', tbo_code: 'AAA1111', name: 'A', is_available: false } }),
-        moduleLine({ modules: { id: 'm-2', tbo_code: 'BBB2222', name: 'B', is_available: false } }),
-      ],
-    });
-    const res = await post();
-    assert.deepEqual(res.body.modules, ['AAA1111', 'BBB2222']);
+  test('legacy carts submit all books even after stock runs out', async () => {
+    const h = setup({ items: ['AAA1111', 'BBB2222'].map(code =>
+      moduleLine({ modules: { id: code, tbo_code: code, name: code, is_available: false } })
+    ) });
+    await post();
+    assert.ok(h.calls.set.some(v => v.is_request === true));
+    assert.deepEqual(rpcParams(h).p_order_items.map(i => [i.module_code, i.is_request]),
+      [['AAA1111', false], ['BBB2222', false]]);
   });
 
   test('an out-of-stock module already marked as a request does not block', async () => {
@@ -389,7 +377,7 @@ describe('checkout — items payload', () => {
     const items = rpcParams(h).p_order_items;
     assert.equal(items.length, 2);
     assert.equal(items[1].module_code, 'EKMA4111');
-    assert.equal(items[1].is_request, true);
+    assert.equal(items[1].is_request, false);
     assert.equal(items[1].unit_price, 0);
   });
 

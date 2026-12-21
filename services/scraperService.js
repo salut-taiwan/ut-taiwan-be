@@ -81,6 +81,7 @@ async function loadAllDbModules() {
         tbo_url: modules.tbo_url,
       })
       .from(modules)
+      .orderBy(modules.id)
       .limit(SCRAPER_PAGE_SIZE)
       .offset(offset);
     if (page.length === 0) break;
@@ -102,20 +103,25 @@ async function _runScraperCore(runId, scraperFn, label) {
     const scraped = await scraperFn(CATALOG_PREFIXES);
     console.log(`[${label}] Scraped ${scraped.length} modules from TBO`);
 
-    await processCoverImages(scraped);
-
+    if (!scraped.length) throw new Error('Katalog Karunika kosong. Data sebelumnya dipertahankan.');
     const dbModules = await loadAllDbModules();
-    const { toAdd, toUpdate, toRemove } = detectChanges(scraped, dbModules);
+    const existing = new Map(dbModules.map(m => [m.tbo_code, m]));
+    // Preserve existing covers. Missing results can be partial and never
+    // imply that SALUT should withdraw a previously listed book.
+    for (const m of scraped) {
+      m.cover_image_url = existing.get(m.tbo_code)?.cover_image_url ?? null;
+    }
+    await processCoverImages(scraped.filter(m => !m.cover_image_url));
+    const { toAdd, toUpdate } = detectChanges(scraped, dbModules);
 
     const addsPayload    = toAdd.map(({ stock: _s, tbo_image_url: _i, ...mod }) => mod);
     const updatesPayload = toUpdate.map(({ id, changes, oldData }) => ({ id, changes, old_data: oldData }));
-    const removesPayload = toRemove.map(({ id, oldData }) => ({ id, old_data: oldData }));
 
     const { data: result, error: rpcError } = await supabaseAdmin.rpc('apply_scraper_changes', {
       p_run_id:  runId,
       p_adds:    addsPayload,
       p_updates: updatesPayload,
-      p_removes: removesPayload,
+      p_removes: [],
     });
     if (rpcError) throw new Error(`apply_scraper_changes RPC failed: ${rpcError.message}`);
 

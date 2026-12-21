@@ -28,7 +28,7 @@ function merchCartItem(over = {}) {
 }
 
 describe('buildOrderItemsPayload', () => {
-  test('module line carries its columns and cart is_request flag', () => {
+  test('module line carries its columns without individual approval', () => {
     assert.deepEqual(buildOrderItemsPayload([moduleCartItem()]), [{
       quantity: 2,
       unit_price: 0,
@@ -40,9 +40,9 @@ describe('buildOrderItemsPayload', () => {
     }]);
   });
 
-  test('module flagged as a request in the cart stays a request', () => {
+  test('module flagged as a request in the cart goes directly into the recap', () => {
     const [item] = buildOrderItemsPayload([moduleCartItem({ is_request: true, price_snapshot: 0 })]);
-    assert.equal(item.is_request, true);
+    assert.equal(item.is_request, false);
     assert.equal(item.unit_price, 0);
     assert.equal(item.subtotal, 0);
   });
@@ -81,7 +81,7 @@ describe('buildOrderItemsPayload', () => {
 });
 
 describe('buildCustomOrderItems', () => {
-  test('always a request, priced at 0, code trimmed and capped at 30 chars', () => {
+  test('no approval needed, priced at 0, code trimmed and capped at 30 chars', () => {
     const long = 'X'.repeat(40);
     assert.deepEqual(buildCustomOrderItems([{ moduleCode: `  ${long}  `, moduleName: '  Modul Khusus ', quantity: 3 }]), [{
       module_id: null,
@@ -90,7 +90,7 @@ describe('buildCustomOrderItems', () => {
       quantity: 3,
       unit_price: 0,
       subtotal: 0,
-      is_request: true,
+      is_request: false,
     }]);
   });
 
