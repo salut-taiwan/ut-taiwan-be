@@ -199,7 +199,7 @@ describe('POST /api/cart/items', () => {
     const res = await authed('post', '/api/cart/items').send({ moduleId: MODULE_ID });
     assert.equal(res.status, 201);
     assert.equal(h.calls.values[0].is_request, false);
-    assert.equal(h.calls.values[0].price_snapshot, 50000);
+    assert.equal(h.calls.values[0].price_snapshot, 0);
   });
 
   test('an out-of-stock module is added as a request', async () => {
@@ -208,10 +208,10 @@ describe('POST /api/cart/items', () => {
     assert.equal(h.calls.values[0].is_request, true);
   });
 
-  test('an unpriced module is added as a request, not as a free item', async () => {
+  test('a module in stock does not require a catalogue price', async () => {
     const h = setup({ mod: moduleRow({ price_student: 0 }) });
     await authed('post', '/api/cart/items').send({ moduleId: MODULE_ID });
-    assert.equal(h.calls.values[0].is_request, true);
+    assert.equal(h.calls.values[0].is_request, false);
     assert.equal(h.calls.values[0].price_snapshot, 0);
   });
 
@@ -227,7 +227,7 @@ describe('POST /api/cart/items', () => {
     const h = setup();
     await authed('post', '/api/cart/items').send({ moduleId: MODULE_ID });
     const conflict = h.calls.onConflict[0];
-    assert.equal(conflict.set.price_snapshot, 50000);
+    assert.equal(conflict.set.price_snapshot, 0);
     assert.equal(conflict.set.is_request, false);
   });
 

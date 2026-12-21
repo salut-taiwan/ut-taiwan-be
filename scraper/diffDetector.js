@@ -23,7 +23,7 @@ function detectChanges(scraped, dbModules) {
     } else {
       // Check for changes in tracked fields
       const changes = {};
-      const trackFields = ['name', 'price_student', 'price_general', 'cover_image_url', 'tbo_url', 'is_available'];
+      const trackFields = ['name', 'cover_image_url', 'tbo_url', 'is_available'];
 
       for (const field of trackFields) {
         if (scrapedMod[field] !== undefined && scrapedMod[field] !== dbMod[field]) {
@@ -31,10 +31,6 @@ function detectChanges(scraped, dbModules) {
         }
       }
 
-      // Always restore availability if it was previously marked unavailable
-      if (!dbMod.is_available) {
-        changes.is_available = true;
-      }
 
       if (Object.keys(changes).length > 0) {
         toUpdate.push({ id: dbMod.id, changes, oldData: dbMod });

@@ -25,7 +25,7 @@ describe('templates.paymentRequest', () => {
     assert.equal(subject, 'Stok tersedia — silakan bayar UT-2026-0001');
     assert.ok(html.includes('Halo <strong>Andi</strong>'));
     assert.ok(html.includes('Rp 525.000'), 'amount must include NBSP-separated Rp');
-    assert.ok(html.includes('Rp 50.000'), 'item subtotal must be IDR-formatted');
+    assert.ok(!html.includes('Rp 50.000'));
     assert.ok(html.includes('MKDU4109 Bahasa Inggris'));
     assert.ok(html.includes('Batas pembayaran: 26 Mei 2026 pukul 00.00'), 'deadline in Asia/Jakarta');
   });
@@ -54,7 +54,7 @@ describe('templates.paymentRequest', () => {
 });
 
 describe('templates.paymentConfirmed', () => {
-  test('renders confirmation with amount + items', () => {
+  test('confirms the payment without quoting a catalogue price', () => {
     const { subject, html } = templates.paymentConfirmed({
       name: 'Budi',
       orderNumber: 'UT-2026-0002',
@@ -62,8 +62,8 @@ describe('templates.paymentConfirmed', () => {
       items,
     });
     assert.equal(subject, 'Pembayaran dikonfirmasi — UT-2026-0002');
-    assert.ok(html.includes('Pembayaran Diterima — Rp 100.000'));
-    assert.ok(html.includes('EKMA4111'));
+    assert.ok(html.includes('diverifikasi'));
+    assert.ok(!html.includes('Rp'));
   });
 });
 
@@ -100,8 +100,9 @@ describe('templates.orderConfirmation', () => {
       totalAmount: 425000,
       items,
     });
-    assert.equal(subject, 'Pesanan diterima — UT-5');
-    assert.ok(html.includes('Rp 425.000'));
+    assert.equal(subject, 'Permintaan modul diterima — UT-5');
+    assert.ok(html.includes('chat pribadi'));
+    assert.ok(!html.includes('Rp'));
   });
 });
 
@@ -155,7 +156,7 @@ describe('templates.requestItemsResolved', () => {
     assert.ok(html.includes('✓ Module A'));
     assert.ok(html.includes('Tidak dapat dipenuhi'));
     assert.ok(html.includes('✕ Module C'));
-    assert.ok(html.includes('Instruksi pembayaran untuk item yang disetujui'));
+    assert.ok(html.includes('billing resmi'));
   });
 
   test('with only rejected (no approved) — omits approved block and payment instruction', () => {
@@ -167,6 +168,6 @@ describe('templates.requestItemsResolved', () => {
     });
     assert.ok(!html.includes('Disetujui'));
     assert.ok(html.includes('Tidak dapat dipenuhi'));
-    assert.ok(!html.includes('Instruksi pembayaran untuk item yang disetujui'));
+    assert.ok(!html.includes('billing resmi'));
   });
 });

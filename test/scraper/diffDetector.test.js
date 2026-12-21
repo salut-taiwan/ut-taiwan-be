@@ -48,19 +48,14 @@ describe('detectChanges — updates', () => {
     assert.equal(toUpdate.length, 0);
   });
 
-  test('only the fields that actually differ are queued', () => {
-    const { toUpdate } = detectChanges([scrapedMod({ price_student: 75000 })], [dbMod()]);
-    assert.equal(toUpdate.length, 1);
-    assert.deepEqual(toUpdate[0].changes, { price_student: 75000 });
-    assert.equal(toUpdate[0].id, 'm-1');
-    assert.equal(toUpdate[0].oldData.price_student, 50000);
+  test('catalogue price changes do not become billing data', () => {
+    const { toUpdate } = detectChanges([scrapedMod({ price_student: 75000, price_general: 90000 })], [dbMod()]);
+    assert.equal(toUpdate.length, 0);
   });
 
   test('each tracked field is watched', () => {
     const cases = [
       ['name', 'Bahasa Inggris Edisi 2'],
-      ['price_student', 75000],
-      ['price_general', 90000],
       ['cover_image_url', 'https://cdn/2.jpg'],
       ['tbo_url', 'http://tbo/2'],
     ];
@@ -81,12 +76,12 @@ describe('detectChanges — updates', () => {
     assert.equal(toUpdate.length, 0);
   });
 
-  test('several changed fields are collected into one update', () => {
+  test('changes to metadata are tracked independently of prices', () => {
     const { toUpdate } = detectChanges(
       [scrapedMod({ name: 'Baru', price_student: 75000 })],
       [dbMod()],
     );
-    assert.deepEqual(toUpdate[0].changes, { name: 'Baru', price_student: 75000 });
+    assert.deepEqual(toUpdate[0].changes, { name: 'Baru' });
   });
 });
 
@@ -97,10 +92,15 @@ describe('detectChanges — availability restore', () => {
     assert.equal(toUpdate[0].changes.is_available, true);
   });
 
-  test('the restore fires even when the scrape says nothing about availability', () => {
+  test('missing stock data leaves availability alone', () => {
     const silent = { tbo_code: 'MKDU4109', name: 'Bahasa Inggris' };
     const { toUpdate } = detectChanges([silent], [dbMod({ is_available: false })]);
-    assert.equal(toUpdate[0].changes.is_available, true);
+    assert.equal(toUpdate.length, 0);
+  });
+
+  test('a listing with no stock remains unavailable', () => {
+    const result = detectChanges([scrapedMod({ is_available: false })], [dbMod({ is_available: false })]);
+    assert.equal(result.toUpdate.length, 0);
   });
 
   test('an available module is not needlessly re-flagged', () => {
@@ -135,7 +135,7 @@ describe('detectChanges — mixed and edge inputs', () => {
     const { toAdd, toUpdate, toRemove } = detectChanges(
       [
         scrapedMod({ tbo_code: 'AAA1111' }),
-        scrapedMod({ tbo_code: 'BBB2222', price_student: 20000 }),
+        scrapedMod({ tbo_code: 'BBB2222', name: 'Changed' }),
         scrapedMod({ tbo_code: 'DDD4444' }),
       ],
       [keep, changed, gone],

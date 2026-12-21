@@ -85,15 +85,7 @@ async function scrapeProgramModules(page, url) {
   if (noResult) return [];
 
   const raw = await page.$$eval('.panel.panel-default', (panels, pageUrl) => {
-    function parseIDR(str) {
-      str = (str || '').trim();
-      // Western decimal format: e.g. "15,000.00" — ends in .XX
-      if (/\.\d{1,2}$/.test(str)) {
-        return parseInt(str.replace(/\.\d+$/, '').replace(/[^0-9]/g, '')) || 0;
-      }
-      // Indonesian format: "Rp 15.000,00" or "15.000" — remove comma-decimal then non-digits
-      return parseInt(str.replace(/,\d+$/, '').replace(/[^0-9]/g, '')) || 0;
-    }
+
 
     return panels.map(panel => {
       const tbo_code = panel.querySelector('.panel-title a')?.textContent.trim() || null;
@@ -113,11 +105,7 @@ async function scrapeProgramModules(page, url) {
       const nameRaw = getParagraphValue('Judul');
       const name = nameRaw ? nameRaw.replace(/^[:\s]+/, '').trim() : null;
 
-      const priceStudentRaw = getParagraphValue('Harga Mahasiswa');
-      const price_student = parseIDR(priceStudentRaw);
 
-      const priceGeneralRaw = getParagraphValue('Harga Umum');
-      const price_general = parseIDR(priceGeneralRaw);
 
       const stockText = getParagraphText('Ketersediaan');
       const stockMatch = stockText ? stockText.match(/Ketersediaan\s*:\s*(\d+)/) : null;
@@ -128,8 +116,6 @@ async function scrapeProgramModules(page, url) {
       return {
         tbo_code,
         name,
-        price_student: price_student || null,
-        price_general: price_general || null,
         cover_image_url: null,
         tbo_url: pageUrl,
         is_available: stock > 0,

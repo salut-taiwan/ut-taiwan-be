@@ -31,8 +31,8 @@ describe('buildOrderItemsPayload', () => {
   test('module line carries its columns and cart is_request flag', () => {
     assert.deepEqual(buildOrderItemsPayload([moduleCartItem()]), [{
       quantity: 2,
-      unit_price: 50000,
-      subtotal: 100000,
+      unit_price: 0,
+      subtotal: 0,
       module_id: 'm-1',
       module_code: 'MKDU4109',
       module_name: 'Bahasa Inggris',

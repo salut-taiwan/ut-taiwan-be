@@ -173,6 +173,7 @@ function presentOrderDetail(order, opts = {}) {
 function presentOrderListItem(row) {
   return {
     ...row,
+    order_kind: deriveOrderKind(row.order_items),
     status_label: getOrderStatusLabel(row.status),
     created_at_display: formatDate(row.created_at),
     total_amount_display: formatIDR(Number(row.total_amount)),

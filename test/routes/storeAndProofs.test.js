@@ -214,7 +214,7 @@ describe('adding a whole package to the cart', () => {
     assert.deepEqual(h.calls.values[0][0].quantity, 1);
   });
 
-  test('an unpriced module in the package becomes a request, not a free item', async () => {
+  test('an available package module needs no price before billing', async () => {
     const h = cartSetup({
       pkg: {
         id: PACKAGE_ID, is_active: true,
@@ -224,9 +224,7 @@ describe('adding a whole package to the cart', () => {
 
     await add({ packageId: PACKAGE_ID });
 
-    assert.equal(h.calls.values[0][0].is_request, true);
-    // An unpriced module snapshots as 0, and is_request is what stops that 0
-    // being charged as free — see the deriveModuleCartEntry unit tests.
+    assert.equal(h.calls.values[0][0].is_request, false);
     assert.equal(h.calls.values[0][0].price_snapshot, 0);
   });
 
