@@ -380,3 +380,15 @@ describe('presentAdminOrder', () => {
     assert.ok(out.order_items[0].unit_price_display);
   });
 });
+
+test('admin receives the profile NIM only for orders containing books', () => {
+  const users = { name: 'Mahasiswa', nim: ' 001234567 ' };
+  const book = { module_code: 'D1004', sku_id: null, unit_price: 0, subtotal: 0 };
+  const merch = { sku_id: 'sku', unit_price: 20, subtotal: 20 };
+  const show = order_items => presentAdminOrder(baseOrder({ users, order_items })).users;
+  assert.equal(show([book]).nim, '001234567');
+  assert.equal(show([book, merch]).nim, '001234567');
+  assert.deepEqual(show([merch]), { name: 'Mahasiswa' });
+  users.nim = ' ';
+  assert.equal(show([book]).nim, null);
+});

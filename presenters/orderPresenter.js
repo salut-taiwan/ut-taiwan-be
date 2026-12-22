@@ -182,8 +182,12 @@ function presentOrderListItem(row) {
 }
 
 function presentAdminOrder(row) {
+  const hasBooks = row.order_items?.some(item => !item.sku_id);
   return {
     ...row,
+    ...(row.users && { users: hasBooks
+      ? { name: row.users.name, nim: row.users.nim?.trim() || null }
+      : { name: row.users.name } }),
     status_label: getOrderStatusLabel(row.status),
     created_at_display: formatDate(row.created_at),
     subtotal_display: formatIDR(Number(row.subtotal)),
