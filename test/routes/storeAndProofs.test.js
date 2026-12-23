@@ -25,8 +25,8 @@ const USER_ID = '99999999-9999-9999-9999-999999999999';
 
 describe('browsing the merch shop', () => {
   const product = (over = {}) => ({
-    id: PRODUCT_ID, tokopedia_id: 'tp-1', category: 'almet',
-    name: 'Almamater UT', base_price: 560, weight_grams: 700,
+    id: PRODUCT_ID, tokopedia_id: 'tp-1', category: 'jaket',
+    name: 'Jaket UT', base_price: 560, weight_grams: 700,
     claim_rule: null,
     product_images: [
       { image_url: 'https://cdn/2.jpg', sort_order: 2 },
@@ -37,7 +37,7 @@ describe('browsing the merch shop', () => {
 
   function shop({ rows = [product()], count = 1 } = {}) {
     harness = stubBackend({
-      user: null,
+      user: studentUser(),
       query: { products: { findMany: async () => rows, findFirst: async () => rows[0] ?? null } },
       select: selectChain([{ count }]),
     });
@@ -92,7 +92,7 @@ describe('browsing the merch shop', () => {
 
   test('a database failure is reported rather than shown as an empty shop', async () => {
     harness = stubBackend({
-      user: null,
+      user: studentUser(),
       query: { products: { findMany: async () => { throw new Error('connection terminated'); } } },
       select: selectChain([{ count: 0 }]),
     });
@@ -104,7 +104,7 @@ describe('browsing the merch shop', () => {
 
   test('one product shows its variants with their options in order', async () => {
     harness = stubBackend({
-      user: null,
+      user: studentUser(),
       query: {
         products: {
           findFirst: async () => ({
@@ -148,7 +148,7 @@ describe('browsing the merch shop', () => {
 
   test('a product that does not exist is a 404, not an empty shell', async () => {
     harness = stubBackend({
-      user: null,
+      user: studentUser(),
       query: { products: { findFirst: async () => null } },
       select: selectChain([]),
     });
