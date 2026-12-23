@@ -105,7 +105,7 @@ async function getProduct(req, res) {
 }
 
 /**
- * Resolve the claim-CTA for a given product + caller (auth-optional).
+ * Resolve the claim-CTA for a given product + authenticated caller.
  * The frontend renders whatever this returns without re-deriving state.
  * Response carries Cache-Control: no-store to prevent any intermediate caching.
  */
@@ -123,19 +123,6 @@ async function getClaimCta(req, res) {
     // For products without a claim rule, the FE uses the default CTA — return null.
     if (product.claim_rule !== 'salut_sem1_once') {
       return res.json({ claim_cta: null });
-    }
-
-    const loginHref = `/login?redirect=/toko/${product.id}`;
-
-    if (!req.user?.id) {
-      return res.json({
-        claim_cta: {
-          state: 'need_login',
-          label: 'Login untuk klaim',
-          href: loginHref,
-          disabled: false,
-        },
-      });
     }
 
     // Already claimed? Once a payment was paid OR refunded, the claim is consumed.

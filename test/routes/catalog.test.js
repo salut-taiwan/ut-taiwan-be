@@ -53,7 +53,7 @@ const pub = (path) => request(app).get(path).set('Authorization', 'Bearer t').se
 const authed = (method, path) =>
   request(app)[method](path).set('X-Forwarded-For', freshIp()).set('Authorization', 'Bearer t');
 
-describe('catalog browsing is public', () => {
+describe('catalog browsing after login', () => {
   test('faculties need no account', async () => {
     setup({ rows: [{ id: 'f-1', code: 'FST', name: 'Sains dan Teknologi', description: null }] });
     const res = await pub('/api/catalog/faculties');
@@ -91,7 +91,7 @@ describe('catalog browsing is public', () => {
 });
 
 describe('module catalog', () => {
-  test('the list is public and paginated', async () => {
+  test('the list is available after login and paginated', async () => {
     setup({ rows: [moduleRow()], count: [{ total: 1 }] });
     const res = await pub('/api/modules');
     assert.equal(res.status, 200);
@@ -158,7 +158,7 @@ describe('module catalog', () => {
 });
 
 describe('packages', () => {
-  test('the list is public', async () => {
+  test('the list is available after login', async () => {
     harness = stubBackend({
       user: studentUser(),
       query: { packages: { findMany: async () => [], findFirst: async () => undefined } },
@@ -202,7 +202,7 @@ describe('packages', () => {
 });
 
 describe('products', () => {
-  test('the shop list is public', async () => {
+  test('the shop list is available after login', async () => {
     harness = stubBackend({
       user: studentUser(),
       query: { products: { findMany: async () => [], findFirst: async () => undefined } },

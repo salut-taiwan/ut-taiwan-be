@@ -146,6 +146,20 @@ describe('browsing the merch shop', () => {
     assert.deepEqual(res.body.product_images.map(i => i.image_url), ['https://cdn/1.jpg', 'https://cdn/2.jpg']);
   });
 
+  test('old links cannot open retired products', async () => {
+    harness = stubBackend({
+      query: { products: { findFirst: async () => product({ category: 'jas-almamater' }) } },
+    });
+    await pub(`/api/products/${PRODUCT_ID}`).expect(404);
+  });
+
+  test('a failed lookup does not return a product', async () => {
+    harness = stubBackend({
+      query: { products: { findFirst: async () => { throw new Error('Lookup failed'); } } },
+    });
+    await pub(`/api/products/${PRODUCT_ID}`).expect(500);
+  });
+
   test('a product that does not exist is a 404, not an empty shell', async () => {
     harness = stubBackend({
       user: studentUser(),
