@@ -63,7 +63,7 @@ describe('searching for a module', () => {
     assert.equal(res.status, 400);
   });
 
-  test('searching is public — no sign-in needed to browse', async () => {
+  test('signed-in students can search', async () => {
     harness = stubBackend({ user: studentUser(), select: selectChain([mod()]) });
 
     const res = await pub('/api/modules/search?q=bahasa');
@@ -95,7 +95,7 @@ describe('searching for a module', () => {
 });
 
 describe('the guide library', () => {
-  test('it lists categories without a sign-in', async () => {
+  test('signed-in students can list categories', async () => {
     harness = stubBackend({ user: studentUser() });
 
     const res = await pub('/api/panduan');
