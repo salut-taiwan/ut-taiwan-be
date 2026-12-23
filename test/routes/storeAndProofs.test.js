@@ -17,7 +17,7 @@ afterEach(() => { harness?.restore(); harness = null; });
 
 const authed = (method, path) =>
   request(app)[method](path).set('X-Forwarded-For', freshIp()).set('Authorization', 'Bearer t');
-const pub = (path) => request(app).get(path).set('X-Forwarded-For', freshIp());
+const pub = (path) => request(app).get(path).set('Authorization', 'Bearer t').set('X-Forwarded-For', freshIp());
 
 const PRODUCT_ID = '77777777-7777-7777-7777-777777777777';
 const PACKAGE_ID = '88888888-8888-8888-8888-888888888888';

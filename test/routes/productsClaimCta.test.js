@@ -65,12 +65,14 @@ describe('GET /api/products/:id/claim-cta', () => {
     assert.equal(res.headers['cache-control'], 'no-store');
   });
 
-  test('an anonymous visitor is asked to log in, and is sent back to the product', async () => {
+  test('an anonymous visitor cannot access claim details', async () => {
     setup({ product: gated, anonymous: true });
-    const res = await get({ anonymous: true });
-    assert.equal(res.body.claim_cta.state, 'need_login');
-    assert.equal(res.body.claim_cta.href, `/login?redirect=/toko/${PRODUCT_ID}`);
-    assert.equal(res.body.claim_cta.disabled, false);
+    assert.equal((await get({ anonymous: true })).status, 401);
+  });
+
+  test('almamater claims are closed even to active members', async () => {
+    setup({ product: { ...gated, category: 'jas-almamater' }, user: activeSem1 });
+    assert.equal((await get()).status, 404);
   });
 
   test('a member who already claimed sees a disabled button', async () => {

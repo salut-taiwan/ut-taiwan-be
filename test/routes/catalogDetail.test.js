@@ -37,7 +37,7 @@ function setup({ rows = [], faculty, program, subject, subjects = [], select } =
   return harness;
 }
 
-const pub = (path) => request(app).get(path).set('X-Forwarded-For', freshIp());
+const pub = (path) => request(app).get(path).set('Authorization', 'Bearer t').set('X-Forwarded-For', freshIp());
 
 describe('faculties and programmes', () => {
   test('faculties come back in code order for a stable menu', async () => {

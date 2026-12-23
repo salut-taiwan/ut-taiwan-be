@@ -8,8 +8,7 @@ const {
   app, stubBackend, studentUser, adminUser, insertChain, selectQueue, selectChain, freshIp,
 } = require('../helpers/testApp');
 
-// The public read-only catalog: faculties, programs, subjects, modules,
-// packages and products. Anonymous visitors browse all of it.
+// Signed-in catalogue requests.
 
 const PROGRAM_ID = '99999999-9999-9999-9999-999999999999';
 
@@ -50,7 +49,7 @@ function setup({
   return harness;
 }
 
-const pub = (path) => request(app).get(path).set('X-Forwarded-For', freshIp());
+const pub = (path) => request(app).get(path).set('Authorization', 'Bearer t').set('X-Forwarded-For', freshIp());
 const authed = (method, path) =>
   request(app)[method](path).set('X-Forwarded-For', freshIp()).set('Authorization', 'Bearer t');
 

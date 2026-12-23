@@ -17,7 +17,7 @@ const {
 let harness = null;
 afterEach(() => { harness?.restore(); harness = null; });
 
-const pub = (path) => request(app).get(path).set('X-Forwarded-For', freshIp());
+const pub = (path) => request(app).get(path).set('Authorization', 'Bearer t').set('X-Forwarded-For', freshIp());
 const post = (path) =>
   request(app).post(path).set('X-Forwarded-For', freshIp()).set('Authorization', 'Bearer t');
 

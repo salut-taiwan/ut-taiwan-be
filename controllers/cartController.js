@@ -1,3 +1,4 @@
+const { isAlmamater, closedMessage } = require('../services/storePolicy');
 const { supabaseAdmin } = require('../config/supabase');
 const { db } = require('../db');
 const { cart_items, modules, packages, product_skus, users } = require('../db/schema');
@@ -48,7 +49,7 @@ async function buildCartDTO(userId) {
           columns: { id: true, price: true, option_names: true },
           with: {
             products: {
-              columns: { id: true, name: true },
+              columns: { id: true, name: true, category: true },
               with: { product_images: { columns: { image_url: true, sort_order: true } } },
             },
           },
@@ -87,7 +88,8 @@ async function buildCartDTO(userId) {
         quantity: item.quantity,
         priceSnapshot: Number(item.price_snapshot),
         subtotal: Number(item.price_snapshot) * item.quantity,
-        isAvailable: true,
+        isAvailable: !isAlmamater(item.product_skus?.products),
+        isStale: isAlmamater(item.product_skus?.products),
         isRequest: item.is_request,
       };
     });
@@ -234,9 +236,10 @@ async function updateItem(req, res) {
     const existing = await db.query.cart_items.findFirst({
       columns: { id: true },
       where: and(eq(cart_items.id, itemId), eq(cart_items.cart_id, cart.id)),
-      with: { product_skus: { columns: { id: true }, with: { products: { columns: { claim_rule: true } } } } },
+      with: { product_skus: { columns: { id: true }, with: { products: { columns: { category: true, claim_rule: true } } } } },
     });
     if (!existing) return res.status(404).json({ error: 'Item tidak ditemukan' });
+    if (isAlmamater(existing.product_skus?.products)) return res.status(409).json({ error: closedMessage });
     if (existing.product_skus?.products?.claim_rule === 'salut_sem1_once' && quantity !== 1) {
       return res.status(400).json({ error: 'Almet gratis hanya bisa diklaim 1 unit per anggota' });
     }
@@ -320,11 +323,12 @@ async function addMerch(req, res) {
     const sku = await db.query.product_skus.findFirst({
       columns: { id: true, price: true, option_names: true },
       where: eq(product_skus.id, skuId),
-      with: { products: { columns: { id: true, name: true, claim_rule: true } } },
+      with: { products: { columns: { id: true, name: true, category: true, claim_rule: true } } },
     });
 
     if (!sku) return res.status(404).json({ error: 'SKU tidak ditemukan' });
 
+    if (isAlmamater(sku.products)) return res.status(409).json({ error: closedMessage });
     const variantLabel = Array.isArray(sku.option_names) && sku.option_names.length > 0
       ? sku.option_names.join(' / ')
       : null;
