@@ -1,3 +1,4 @@
+const { isAlmamater, closedMessage } = require('../services/storePolicy');
 const { supabaseAdmin } = require('../config/supabase');
 const { db } = require('../db');
 const { orders, order_items, payments, users, carts, cart_items } = require('../db/schema');
@@ -94,7 +95,7 @@ async function checkout(req, res) {
       modules: { columns: { id: true, tbo_code: true, name: true, is_available: true } },
       product_skus: {
         columns: { id: true, price: true },
-        with: { products: { columns: { id: true, name: true, claim_rule: true } } },
+        with: { products: { columns: { id: true, name: true, category: true, claim_rule: true } } },
       },
     },
   });
@@ -112,6 +113,7 @@ async function checkout(req, res) {
   // or membership lapsed before pressing checkout.
   for (const i of cartItems) {
     const product = i.product_skus?.products;
+    if (isAlmamater(product)) return res.status(409).json({ error: closedMessage });
     if (product?.claim_rule === 'salut_sem1_once') {
       const eligibility = await checkSalutSem1Eligibility(req.user.id, product.id);
       if (!eligibility.ok) {

@@ -48,7 +48,7 @@ function setup({ user = studentUser(), rows = [pkg()], one = pkg(), count = 1 } 
   return harness;
 }
 
-const pub = (path) => request(app).get(path).set('X-Forwarded-For', freshIp());
+const pub = (path) => request(app).get(path).set('Authorization', 'Bearer t').set('X-Forwarded-For', freshIp());
 
 describe('browsing packages', () => {
   test('the list is public and reports how many there are', async () => {

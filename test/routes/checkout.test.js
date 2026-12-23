@@ -202,6 +202,18 @@ describe('checkout — cart preconditions', () => {
     assert.equal(res.status, 201);
   });
 
+  for (const claim_rule of [null, 'salut_sem1_once']) {
+    test('old almamater cart lines block checkout before RPC (' + claim_rule + ')', async () => {
+      const line = merchLine();
+      line.product_skus.products = { category: 'jas-almamater', claim_rule };
+      const h = setup({ items: [moduleLine(), line] });
+      const res = await post();
+      assert.equal(res.status, 409);
+      assert.match(res.body.error, /Almamater/);
+      assert.equal(h.calls.rpc.length, 0);
+    });
+  }
+
   test('merchandise is never blocked by module availability', async () => {
     setup({ items: [merchLine()] });
     const res = await post();

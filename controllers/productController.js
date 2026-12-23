@@ -1,9 +1,10 @@
 const { db } = require('../db');
 const { products, users } = require('../db/schema');
-const { eq, asc, sql } = require('drizzle-orm');
+const { eq, asc, sql, and, notInArray } = require('drizzle-orm');
 const { presentProduct, presentProductList } = require('../presenters/productPresenter');
 const { isSalutActive } = require('../config/constants');
 
+const { retiredCategories, isAlmamater } = require('../services/storePolicy');
 const { clampInt } = require('../utils/pagination');
 
 const PRODUCTS_DEFAULT_LIMIT = 24;
@@ -15,7 +16,8 @@ async function listProducts(req, res) {
   const offset = Math.max(0, clampInt(offsetRaw, 0, Number.MAX_SAFE_INTEGER, 0));
 
   try {
-    const whereClause = category ? eq(products.category, category) : undefined;
+    const whereClause = and(notInArray(products.category, retiredCategories),
+      category ? eq(products.category, category) : undefined);
 
     const [data, countResult] = await Promise.all([
       db.query.products.findMany({
@@ -82,7 +84,7 @@ async function getProduct(req, res) {
       },
     });
 
-    if (!data) return res.status(404).json({ error: 'Produk tidak ditemukan' });
+    if (!data || isAlmamater(data)) return res.status(404).json({ error: 'Produk tidak ditemukan' });
 
     const product = {
       ...data,
@@ -103,7 +105,7 @@ async function getProduct(req, res) {
 }
 
 /**
- * Resolve the claim-CTA for a given product + caller (auth-optional).
+ * Resolve the claim-CTA for a given product + authenticated caller.
  * The frontend renders whatever this returns without re-deriving state.
  * Response carries Cache-Control: no-store to prevent any intermediate caching.
  */
@@ -113,27 +115,14 @@ async function getClaimCta(req, res) {
 
   try {
     const product = await db.query.products.findFirst({
-      columns: { id: true, claim_rule: true },
+      columns: { id: true, category: true, claim_rule: true },
       where: eq(products.id, id),
     });
-    if (!product) return res.status(404).json({ error: 'Produk tidak ditemukan' });
+    if (!product || isAlmamater(product)) return res.status(404).json({ error: 'Produk tidak ditemukan' });
 
     // For products without a claim rule, the FE uses the default CTA — return null.
     if (product.claim_rule !== 'salut_sem1_once') {
       return res.json({ claim_cta: null });
-    }
-
-    const loginHref = `/login?redirect=/toko/${product.id}`;
-
-    if (!req.user?.id) {
-      return res.json({
-        claim_cta: {
-          state: 'need_login',
-          label: 'Login untuk klaim',
-          href: loginHref,
-          disabled: false,
-        },
-      });
     }
 
     // Already claimed? Once a payment was paid OR refunded, the claim is consumed.

@@ -17,7 +17,7 @@ const {
 let harness = null;
 afterEach(() => { harness?.restore(); harness = null; });
 
-const pub = (path) => request(app).get(path).set('X-Forwarded-For', freshIp());
+const pub = (path) => request(app).get(path).set('Authorization', 'Bearer t').set('X-Forwarded-For', freshIp());
 const post = (path) =>
   request(app).post(path).set('X-Forwarded-For', freshIp()).set('Authorization', 'Bearer t');
 
@@ -29,7 +29,7 @@ const mod = (over = {}) => ({
 
 describe('searching for a module', () => {
   test('a real search returns matches', async () => {
-    harness = stubBackend({ user: null, select: selectChain([mod()]) });
+    harness = stubBackend({ user: studentUser(), select: selectChain([mod()]) });
 
     const res = await pub('/api/modules/search?q=bahasa');
 
@@ -39,7 +39,7 @@ describe('searching for a module', () => {
   });
 
   test('a one-letter query is refused rather than scanning the whole catalogue', async () => {
-    harness = stubBackend({ user: null, select: selectChain([]) });
+    harness = stubBackend({ user: studentUser(), select: selectChain([]) });
 
     const res = await pub('/api/modules/search?q=b');
 
@@ -48,7 +48,7 @@ describe('searching for a module', () => {
   });
 
   test('a query of only spaces is refused too', async () => {
-    harness = stubBackend({ user: null, select: selectChain([]) });
+    harness = stubBackend({ user: studentUser(), select: selectChain([]) });
 
     const res = await pub('/api/modules/search?q=%20%20%20');
 
@@ -56,15 +56,15 @@ describe('searching for a module', () => {
   });
 
   test('no query at all is refused', async () => {
-    harness = stubBackend({ user: null, select: selectChain([]) });
+    harness = stubBackend({ user: studentUser(), select: selectChain([]) });
 
     const res = await pub('/api/modules/search');
 
     assert.equal(res.status, 400);
   });
 
-  test('searching is public — no sign-in needed to browse', async () => {
-    harness = stubBackend({ user: null, select: selectChain([mod()]) });
+  test('signed-in students can search', async () => {
+    harness = stubBackend({ user: studentUser(), select: selectChain([mod()]) });
 
     const res = await pub('/api/modules/search?q=bahasa');
 
@@ -75,7 +75,7 @@ describe('searching for a module', () => {
     // An empty array would read as "no such module", sending the student off
     // to request one that already exists.
     harness = stubBackend({
-      user: null,
+      user: studentUser(),
       select: () => { throw new Error('connection terminated'); },
     });
 
@@ -85,7 +85,7 @@ describe('searching for a module', () => {
   });
 
   test('a module with no price is shown as needing a request, not as free', async () => {
-    harness = stubBackend({ user: null, select: selectChain([mod({ price_student: null })]) });
+    harness = stubBackend({ user: studentUser(), select: selectChain([mod({ price_student: null })]) });
 
     const res = await pub('/api/modules/search?q=bahasa');
 
@@ -95,8 +95,8 @@ describe('searching for a module', () => {
 });
 
 describe('the guide library', () => {
-  test('it lists categories without a sign-in', async () => {
-    harness = stubBackend({ user: null });
+  test('signed-in students can list categories', async () => {
+    harness = stubBackend({ user: studentUser() });
 
     const res = await pub('/api/panduan');
 
@@ -106,7 +106,7 @@ describe('the guide library', () => {
   });
 
   test('every guide carries a title and a reachable URL', async () => {
-    harness = stubBackend({ user: null });
+    harness = stubBackend({ user: studentUser() });
 
     const res = await pub('/api/panduan');
 

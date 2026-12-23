@@ -233,7 +233,7 @@ function stubBackend(opts = {}) {
   supabaseAdmin.from = (table) => ({
     select: () => ({
       eq: () => ({
-        single: async () => ({ data: { role: user.role ?? 'student' }, error: null, table }),
+        single: async () => ({ data: { role: user.role ?? 'student', salut_approved_at: user.salut_approved_at === undefined ? new Date().toISOString() : user.salut_approved_at }, error: null, table }),
       }),
     }),
   });
