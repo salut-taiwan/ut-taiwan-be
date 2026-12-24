@@ -186,7 +186,7 @@ function presentAdminOrder(row) {
   return {
     ...row,
     ...(row.users && { users: hasBooks
-      ? { name: row.users.name, nim: row.users.nim?.trim() || null }
+      ? { name: row.users.name, nim: row.users.nim?.trim() || null, phone: row.users.phone?.trim() || null }
       : { name: row.users.name } }),
     status_label: getOrderStatusLabel(row.status),
     created_at_display: formatDate(row.created_at),
