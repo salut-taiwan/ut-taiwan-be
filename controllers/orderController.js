@@ -316,6 +316,8 @@ const ADMIN_ORDER_SHAPE = {
     id: true, order_number: true, status: true, subtotal: true,
     shipping_cost: true, box_fee: true, admin_fee: true, is_salut_order: true,
     total_amount: true, created_at: true, shipping_name: true, shipping_phone: true,
+    shipping_address: true, shipping_city: true, shipping_province: true,
+    shipping_postal: true, shipping_country: true,
   },
   with: {
     users: { columns: { name: true, nim: true, phone: true } },

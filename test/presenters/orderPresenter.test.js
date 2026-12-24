@@ -396,3 +396,18 @@ test('admin receives the profile NIM and WhatsApp number only for orders contain
   users.nim = ' ';
   assert.equal(show([book]).nim, null);
 });
+
+test('admin book orders retain the checkout address independently of profile changes', () => {
+  const saved = { shipping_address: '羅斯福路 1號 5樓', shipping_city: '中正區台北市',
+    shipping_province: '台北市', shipping_postal: '100', shipping_country: 'Taiwan' };
+  const show = sku_id => presentAdminOrder(baseOrder({
+    ...saved, users: { name: 'Test', shipping_address: 'New profile address' },
+    order_items: [{ sku_id, unit_price: 0, subtotal: 0 }],
+  }));
+  const book = show(null);
+  const merch = show('sku');
+  for (const [field, value] of Object.entries(saved)) {
+    assert.equal(book[field], value);
+    assert.equal(merch[field], undefined);
+  }
+});

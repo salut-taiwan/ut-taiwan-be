@@ -183,8 +183,10 @@ function presentOrderListItem(row) {
 
 function presentAdminOrder(row) {
   const hasBooks = row.order_items?.some(item => !item.sku_id);
+  const { shipping_address, shipping_city, shipping_province, shipping_postal, shipping_country, ...rest } = row;
   return {
-    ...row,
+    ...rest,
+    ...(hasBooks && { shipping_address, shipping_city, shipping_province, shipping_postal, shipping_country }),
     ...(row.users && { users: hasBooks
       ? { name: row.users.name, nim: row.users.nim?.trim() || null, phone: row.users.phone?.trim() || null }
       : { name: row.users.name } }),
