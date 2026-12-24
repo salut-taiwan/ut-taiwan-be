@@ -318,7 +318,7 @@ const ADMIN_ORDER_SHAPE = {
     total_amount: true, created_at: true, shipping_name: true, shipping_phone: true,
   },
   with: {
-    users: { columns: { name: true, nim: true } },
+    users: { columns: { name: true, nim: true, phone: true } },
     payments: { columns: { status: true, amount: true, proof_path: true, invoice_path: true, proof_uploaded_at: true } },
     order_items: { columns: { id: true, module_code: true, module_name: true, quantity: true, unit_price: true, subtotal: true, is_request: true, request_status: true, sku_id: true, variant_label: true } },
   },
